@@ -2,7 +2,7 @@ name: Build HideAppStatusBar Rootless DEB
 
 on:
   workflow_dispatch:
-  push: # 若改为私有仓库想省额度，可删除此行，后续改用手动触发
+  push:
 
 jobs:
   build:
@@ -24,10 +24,13 @@ jobs:
           unzip -q /tmp/sdks.zip -d /tmp/sdks_tmp
           mv /tmp/sdks_tmp/sdks-master/*.sdk "$THEOS/sdks/"
           rm -rf /tmp/sdks.zip /tmp/sdks_tmp
+          SDK_VER=$(ls "$THEOS/sdks" | grep -E '^iPhoneOS[0-9]+\.[0-9]+\.sdk$' | sort -V | tail -n 1 | sed 's/iPhoneOS//;s/\.sdk//')
+          echo "SDK_VER=$SDK_VER" >> "$GITHUB_ENV"
+          echo "Using SDK: $SDK_VER"
 
       - name: Build Rootless Package
         run: |
-          make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless TARGET=iphone:clang:${SDK_VER}:16.0
 
       - name: Verify Package and arm64e ABI
         run: |
