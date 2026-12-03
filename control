@@ -1,0 +1,9 @@
+Package: com.local.hideappstatusbar
+Name: HideAppStatusBar
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Description: Visually hide status bar inside apps while preserving top layout.
+Maintainer: Local
+Author: Local
+Section: Tweaks
+Depends: mobilesubstrate (>= 0.9.5000)
