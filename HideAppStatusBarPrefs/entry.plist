@@ -1,0 +1,9 @@
+{
+    entry = {
+        bundle = HideAppStatusBarPrefs;
+        cell = PSLinkCell;
+        detail = HideAppStatusBarRootListController;
+        isController = 1;
+        label = HideAppStatusBar;
+    };
+}
