@@ -1,8 +1,8 @@
-name: Build Rootless Deb
+name: Build HideAppStatusBar Rootless DEB
 
 on:
-  push:
   workflow_dispatch:
+  push: # 若改为私有仓库想省额度，可删除此行，后续改用手动触发
 
 jobs:
   build:
@@ -11,18 +11,57 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install dependencies and setup Theos
+      - name: Install dependencies
+        run: brew install ldid dpkg
+
+      - name: Setup Theos and iOS SDKs
         run: |
-          brew install ldid xz
-          git clone --recursive https://github.com/theos/theos.git ~/theos
-          mkdir -p ~/theos/sdks
-          curl -sL https://github.com/theos/sdks/archive/master.tar.gz | tar -xz -C ~/theos/sdks --strip-components=1
+          export THEOS="$HOME/theos"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/sdks"
+          curl -fsSL https://github.com/theos/sdks/archive/refs/heads/master.zip -o /tmp/sdks.zip
+          unzip -q /tmp/sdks.zip -d /tmp/sdks_tmp
+          mv /tmp/sdks_tmp/sdks-master/*.sdk "$THEOS/sdks/"
+          rm -rf /tmp/sdks.zip /tmp/sdks_tmp
 
       - name: Build Rootless Package
-        run: make clean && make package FINALPACKAGE=1 THEOS=~/theos
+        run: |
+          make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+
+      - name: Verify Package and arm64e ABI
+        run: |
+          dpkg-deb -c packages/*.deb
+          python3 - << 'PY'
+          import struct, subprocess, tempfile, os, glob
+          deb = sorted(glob.glob("packages/*.deb"))[-1]
+          d = tempfile.mkdtemp()
+          subprocess.check_call(["dpkg-deb", "-x", deb, d])
+          for root, _, files in os.walk(d):
+              for fn in files:
+                  p = os.path.join(root, fn)
+                  if not os.path.isfile(p) or os.path.islink(p):
+                      continue
+                  data = open(p, "rb").read()
+                  if len(data) < 12:
+                      continue
+                  magic_be = struct.unpack_from(">I", data, 0)[0]
+                  magic_le = struct.unpack_from("<I", data, 0)[0]
+                  if magic_be == 0xcafebabe:
+                      nfat = struct.unpack_from(">I", data, 4)[0]
+                      if 0 < nfat < 10:
+                          print("FILE:", os.path.relpath(p, d))
+                          for i in range(nfat):
+                              ct, cst, off, sz, _ = struct.unpack_from(">5I", data, 8 + i * 20)
+                              _, mct, mcst = struct.unpack_from("<3I", data, off)
+                              print(f"  slice {i}: fat_subtype={hex(cst)} macho_subtype={hex(mcst)}")
+                  elif magic_le == 0xfeedfacf:
+                      _, mct, mcst = struct.unpack_from("<3I", data, 0)
+                      print("FILE (thin):", os.path.relpath(p, d), f"macho_subtype={hex(mcst)}")
+          PY
 
       - name: Upload Deb Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HideAppStatusBar-rootless
+          name: HideAppStatusBar-rootless-deb
           path: packages/*.deb
